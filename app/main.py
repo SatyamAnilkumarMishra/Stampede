@@ -8,6 +8,14 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.core.errors import StampedeException
+from app.core.logging import correlation_id_var
+from app.core.metrics import (
+    http_request_duration_seconds,
+    http_requests_total,
+)
+from app.core.metrics import (
+    router as metrics_router,
+)
 from app.routers import (
     admin,
     auth,
@@ -31,15 +39,33 @@ def create_app() -> FastAPI:
         version="0.1.0",
     )
 
-    # Middleware: Request ID and latency headers
+    # Middleware: Request ID, correlation context, and Prometheus metrics
     @app.middleware("http")
     async def request_context_middleware(request: Request, call_next):
         request_id = request.headers.get("X-Request-Id") or str(uuid.uuid4())
+        token = correlation_id_var.set(request_id)
         start_time = time.perf_counter()
 
-        response = await call_next(request)
+        try:
+            response = await call_next(request)
+        finally:
+            correlation_id_var.reset(token)
 
-        duration_ms = (time.perf_counter() - start_time) * 1000
+        elapsed = time.perf_counter() - start_time
+        duration_ms = elapsed * 1000
+        route_obj = request.scope.get("route")
+        route_path = getattr(route_obj, "path", request.url.path)
+
+        http_requests_total.labels(
+            method=request.method,
+            route=route_path,
+            status=str(response.status_code),
+        ).inc()
+        http_request_duration_seconds.labels(
+            method=request.method,
+            route=route_path,
+        ).observe(elapsed)
+
         response.headers["X-Request-Id"] = request_id
         response.headers["X-Response-Time-Ms"] = f"{duration_ms:.2f}"
         return response
@@ -103,6 +129,8 @@ def create_app() -> FastAPI:
 
     app.include_router(admin.router)
     app.include_router(admin.router, prefix="/api")
+
+    app.include_router(metrics_router)
 
     return app
 

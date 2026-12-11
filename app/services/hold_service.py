@@ -8,6 +8,11 @@ from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 
 from app.core.errors import StampedeException
+from app.core.metrics import (
+    holds_created_total,
+    holds_rejected_total,
+    redis_script_duration_seconds,
+)
 from app.db.models import Event, EventStatus, TicketTier, User
 from app.redis.scripts.loader import run_script
 from app.schemas.holds import HoldCreate, HoldResponse
@@ -76,11 +81,16 @@ def create_hold(
         tier.base_price_cents,
     ]
 
+    t0 = time.perf_counter()
     result = run_script(redis_client, "reserve_hold", keys, args)
+    redis_script_duration_seconds.labels(script_name="reserve_hold").observe(
+        time.perf_counter() - t0
+    )
 
     status_tag = result[0]
     if status_tag == "ERROR":
         error_code = result[1]
+        holds_rejected_total.labels(reason=error_code).inc()
         error_messages = {
             "SOLD_OUT": f"Tier '{tier.name}' is completely sold out.",
             "INSUFFICIENT_STOCK": "Not enough tickets remain to fulfill requested quantity.",
@@ -120,6 +130,7 @@ def create_hold(
         cache_dict["expires_at"] = cache_dict["expires_at"].isoformat()
         redis_client.set(f"idem:{user.id}:hold:{idempotency_key}", json.dumps(cache_dict), ex=600)
 
+    holds_created_total.labels(tier_id=str(tier.id)).inc()
     return response
 
 

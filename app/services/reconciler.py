@@ -9,6 +9,7 @@ from typing import Any
 from sqlalchemy import func
 from sqlalchemy.orm import Session
 
+from app.core.metrics import reconciler_corrections_total
 from app.db.models import Event, EventStatus, Order, OrderStatus, TicketTier
 from app.schemas.admin import ReconcileCorrection, ReconcileResponse
 from scripts.check_invariant import verify_all_invariants
@@ -66,6 +67,7 @@ def reconcile_tier(db: Session, redis_client: Any, tier: TicketTier) -> Reconcil
 
         if old_stock is None or old_stock != expected_available:
             redis_client.set(f"stock:{tier.id}", expected_available)
+            reconciler_corrections_total.inc()
             reason = (
                 "Rebuilt missing stock key from Postgres"
                 if old_stock is None

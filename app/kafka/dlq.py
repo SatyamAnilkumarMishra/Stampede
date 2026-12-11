@@ -6,6 +6,7 @@ from typing import Any
 
 from sqlalchemy.orm import Session
 
+from app.core.metrics import dlq_messages_total
 from app.db.models import DeadLetter
 from app.kafka.producer import MessageProducer
 
@@ -66,6 +67,7 @@ def send_to_dlq(
     db.add(record)
     db.commit()
     db.refresh(record)
+    dlq_messages_total.labels(original_topic=original_topic).inc()
     logger.warning(
         f"[DLQ] Recorded dead letter id={record.id} from topic={original_topic} ({error_type})"
     )
