@@ -1,0 +1,116 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stampede-postgres
+    profiles: ["dev-min", "core", "test"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: stampede
+      POSTGRES_PASSWORD: stampede
+      POSTGRES_DB: stampede
+    command: >
+      postgres
+      -c shared_buffers=64MB
+      -c max_connections=50
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    deploy:
+      resources:
+        limits:
+          memory: 300M
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U stampede -d stampede"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  redis:
+    image: redis:7-alpine
+    container_name: stampede-redis
+    profiles: ["dev-min", "core", "test"]
+    restart: unless-stopped
+    command: >
+      redis-server
+      --maxmemory 128mb
+      --maxmemory-policy noeviction
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    deploy:
+      resources:
+        limits:
+          memory: 150M
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api_1:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stampede-api-1
+    profiles: ["dev-min", "core"]
+    restart: unless-stopped
+    environment:
+      - APP_ENV=development
+      - DATABASE_URL=postgresql://stampede:stampede@postgres:5432/stampede
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - JWT_SECRET=insecure-dev-secret-change-in-production-stampede-jwt
+      - ADMISSION_TOKEN_SECRET=insecure-dev-secret-change-in-production-stampede-admission
+    ports:
+      - "127.0.0.1:8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 250M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+  api_2:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: stampede-api-2
+    profiles: ["core"]
+    restart: unless-stopped
+    environment:
+      - APP_ENV=development
+      - DATABASE_URL=postgresql://stampede:stampede@postgres:5432/stampede
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - JWT_SECRET=insecure-dev-secret-change-in-production-stampede-jwt
+      - ADMISSION_TOKEN_SECRET=insecure-dev-secret-change-in-production-stampede-admission
+    ports:
+      - "127.0.0.1:8001:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 250M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+
+volumes:
+  postgres_data:
+  redis_data:

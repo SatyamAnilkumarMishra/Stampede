@@ -1,0 +1,12 @@
+services:
+  postgres:
+    environment:
+      POSTGRES_DB: stampede_test
+
+  api_1:
+    environment:
+      - APP_ENV=test
+      - DATABASE_URL=postgresql://stampede:stampede@postgres:5432/stampede_test
+      - DEFAULT_HOLD_TTL_SECONDS=10
+      - ORDER_TIMEOUT_SECONDS=15
+      - PRICING_RECOMPUTE_SECONDS=1
