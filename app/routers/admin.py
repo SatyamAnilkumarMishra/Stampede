@@ -4,7 +4,8 @@ import uuid
 from datetime import UTC, datetime
 from typing import Any
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, status
+from pydantic import BaseModel, ConfigDict, Field
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
@@ -20,6 +21,7 @@ from app.db.models import (
     User,
     UserRole,
 )
+from app.db.session import get_session_local
 from app.kafka.producer import get_producer
 from app.redis.client import get_redis_client
 from app.schemas.admin import (
@@ -31,6 +33,7 @@ from app.schemas.admin import (
 )
 from app.services.reconciler import reconcile_all
 from scripts.check_invariant import verify_all_invariants
+from workers.crowd_simulator import get_simulation, start_simulation, stop_simulation
 
 router = APIRouter(prefix="/admin", tags=["admin"])
 
@@ -189,3 +192,72 @@ def increase_tier_quantity(
         new_quantity=tier.total_quantity,
         redis_stock=new_redis_stock,
     )
+
+
+class SimulationCreateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    event_id: uuid.UUID
+    bot_count: int = Field(default=100, ge=1, le=2000)
+    join_spread_seconds: float = Field(default=2.0, ge=0.0, le=30.0)
+    payment_failure_rate_override: float = Field(default=0.2, ge=0.0, le=1.0)
+
+
+@router.post("/simulations", status_code=status.HTTP_202_ACCEPTED)
+def create_simulation(
+    payload: SimulationCreateRequest,
+    db: Session = Depends(get_db),
+    redis_client: Any = Depends(get_redis_client),
+    _: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """Launch a crowd simulation against an event (Feature F16)."""
+    event = db.get(Event, payload.event_id)
+    if not event:
+        raise StampedeException(
+            status_code=404,
+            code="EVENT_NOT_FOUND",
+            message=f"Event {payload.event_id} not found.",
+        )
+
+    state = start_simulation(
+        event_id=payload.event_id,
+        bot_count=payload.bot_count,
+        join_spread_seconds=payload.join_spread_seconds,
+        payment_failure_rate_override=payload.payment_failure_rate_override,
+        db_session_factory=get_session_local(),
+        redis_client=redis_client,
+        background=True,
+    )
+    return state.to_dict()
+
+
+@router.get("/simulations/{simulation_id}")
+def get_simulation_status(
+    simulation_id: str,
+    _: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """Get live progress and metrics of a crowd simulation."""
+    state = get_simulation(simulation_id)
+    if not state:
+        raise StampedeException(
+            status_code=404,
+            code="SIMULATION_NOT_FOUND",
+            message=f"Simulation {simulation_id} not found.",
+        )
+    return state.to_dict()
+
+
+@router.delete("/simulations/{simulation_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_simulation(
+    simulation_id: str,
+    _: User = Depends(require_role(UserRole.ADMIN)),
+):
+    """Stop a simulation and clean up synthetic bot users."""
+    found = stop_simulation(simulation_id, db_session_factory=get_session_local())
+    if not found:
+        raise StampedeException(
+            status_code=404,
+            code="SIMULATION_NOT_FOUND",
+            message=f"Simulation {simulation_id} not found.",
+        )
+    return None

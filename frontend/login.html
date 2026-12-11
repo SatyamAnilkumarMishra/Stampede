@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stampede — Login & Register</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="topnav" class="topnav"></header>
+  <main class="container" style="max-width: 460px;">
+    <div class="card">
+      <div class="row" style="margin-bottom: 14px;">
+        <button id="tabLogin" class="btn" type="button">Login</button>
+        <button id="tabRegister" class="btn btn-secondary" type="button">Register</button>
+      </div>
+
+      <form id="loginForm">
+        <label for="loginEmail">Email</label>
+        <input id="loginEmail" type="email" required />
+        <label for="loginPassword">Password</label>
+        <input id="loginPassword" type="password" required minlength="8" />
+        <button id="loginBtn" class="btn" type="submit" style="width: 100%;">Sign In</button>
+      </form>
+
+      <form id="registerForm" class="hidden">
+        <label for="regEmail">Email</label>
+        <input id="regEmail" type="email" required />
+        <label for="regPassword">Password (min 8 chars)</label>
+        <input id="regPassword" type="password" required minlength="8" />
+        <label for="regRole">Role</label>
+        <select id="regRole">
+          <option value="customer">Customer</option>
+          <option value="organizer">Organizer</option>
+        </select>
+        <button id="regBtn" class="btn" type="submit" style="width: 100%;">Create Account</button>
+      </form>
+    </div>
+  </main>
+  <script type="module" src="/js/pages/login.js"></script>
+</body>
+</html>

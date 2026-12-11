@@ -3,11 +3,12 @@
 import uuid
 
 from fastapi import APIRouter, Depends, Query, status
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_db, require_role
 from app.core.errors import StampedeException
-from app.db.models import Event, EventStatus, User, UserRole
+from app.db.models import Event, EventStatus, Order, OrderStatus, User, UserRole
 from app.redis.client import get_redis_client
 from app.schemas.events import EventCreate, EventResponse
 from app.services.event_service import (
@@ -132,3 +133,56 @@ def cancel_event(
     if not event:
         raise StampedeException(status_code=404, code="EVENT_NOT_FOUND", message="Event not found.")
     return transition_event_status(db, event, EventStatus.CANCELLED, current_user)
+
+
+organizer_router = APIRouter(prefix="/organizer", tags=["organizer"])
+
+
+@organizer_router.get("/events/{event_id}/stats")
+def get_organizer_event_stats(
+    event_id: uuid.UUID,
+    db: Session = Depends(get_db),
+    redis_client=Depends(get_redis_client),
+    current_user: User = Depends(require_role(UserRole.ORGANIZER, UserRole.ADMIN)),
+):
+    """Return live sales, hold, availability, and revenue stats for an organizer's event."""
+    event = db.query(Event).filter(Event.id == event_id).first()
+    if not event:
+        raise StampedeException(status_code=404, code="EVENT_NOT_FOUND", message="Event not found.")
+    if event.organizer_id != current_user.id and current_user.role != UserRole.ADMIN:
+        raise StampedeException(
+            status_code=403,
+            code="FORBIDDEN",
+            message="You do not have access to view stats for this event.",
+        )
+
+    confirmed_stats = (
+        db.query(
+            func.coalesce(func.sum(Order.quantity), 0),
+            func.coalesce(func.sum(Order.total_cents), 0),
+        )
+        .filter(Order.event_id == event.id, Order.status == OrderStatus.CONFIRMED)
+        .first()
+    )
+    sold = int(confirmed_stats[0] or 0)
+    revenue_cents = int(confirmed_stats[1] or 0)
+
+    total_quantity = sum(t.total_quantity for t in event.tiers)
+    available = 0
+    if redis_client is not None:
+        for t in event.tiers:
+            raw = redis_client.get(f"stock:{t.id}")
+            available += int(raw) if raw is not None else t.total_quantity
+    else:
+        available = max(0, total_quantity - sold)
+
+    held = max(0, total_quantity - sold - available)
+
+    return {
+        "event_id": str(event.id),
+        "total_quantity": total_quantity,
+        "sold": sold,
+        "held": held,
+        "available": available,
+        "revenue_cents": revenue_cents,
+    }

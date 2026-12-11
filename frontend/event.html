@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stampede — Event</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="topnav" class="topnav"></header>
+  <main class="container">
+    <div id="eventHeader" class="card" style="margin-bottom: 16px;"></div>
+
+    <div id="waitingRoomPanel" class="card hidden" style="margin-bottom: 16px;">
+      <h3>Virtual Waiting Room</h3>
+      <p id="wrStatusText" class="muted">Join the queue to enter the booking flow.</p>
+      <button id="joinWrBtn" class="btn" type="button">Join Waiting Room</button>
+    </div>
+
+    <div id="holdPanel" class="card hidden" style="margin-bottom: 16px;">
+      <h3>Active Ticket Hold</h3>
+      <p id="holdSummary"></p>
+      <div class="row">
+        <button id="checkoutBtn" class="btn" type="button">Proceed to Checkout</button>
+        <button id="releaseHoldBtn" class="btn btn-secondary" type="button">Release Hold</button>
+      </div>
+      <p id="orderStatusText" class="muted" style="margin-top: 10px;"></p>
+    </div>
+
+    <h2>Ticket Tiers</h2>
+    <div id="tiersGrid" class="grid"></div>
+  </main>
+  <script type="module" src="/js/pages/event.js"></script>
+</body>
+</html>

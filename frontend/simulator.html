@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stampede — Crowd Simulator</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="topnav" class="topnav"></header>
+  <main class="container">
+    <div class="row" style="justify-content: space-between; margin-bottom: 16px;">
+      <h1>Crowd Simulator</h1>
+      <div id="oversoldBadge" class="oversold-badge">OVERSOLD: 0</div>
+    </div>
+
+    <div class="grid">
+      <div class="card">
+        <h3>Configuration</h3>
+        <form id="simForm">
+          <label for="simEvent">Event</label>
+          <select id="simEvent" required></select>
+          <label for="botCount">Bot Count</label>
+          <input id="botCount" type="number" min="1" max="2000" value="200" required />
+          <label for="spreadSec">Join Spread (seconds)</label>
+          <input id="spreadSec" type="number" min="0" max="30" step="0.5" value="2" required />
+          <label for="failRate">Payment Failure Rate (0..1)</label>
+          <input id="failRate" type="number" min="0" max="1" step="0.05" value="0.2" required />
+          <div class="row">
+            <button id="startSimBtn" class="btn" type="submit">Start Simulation</button>
+            <button id="stopSimBtn" class="btn btn-danger" type="button" disabled>Stop</button>
+          </div>
+        </form>
+      </div>
+
+      <div class="card">
+        <h3>Live Outcome</h3>
+        <p id="simStatusLine" class="muted">Idle</p>
+        <div id="stockBarBox"></div>
+        <div id="simMetrics" class="grid" style="grid-template-columns: repeat(2, 1fr);"></div>
+      </div>
+    </div>
+  </main>
+  <script type="module" src="/js/pages/simulator.js"></script>
+</body>
+</html>

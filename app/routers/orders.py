@@ -3,8 +3,8 @@
 import time
 import uuid
 
-from fastapi import APIRouter, Depends, Header, status
-from sqlalchemy import func
+from fastapi import APIRouter, Depends, Header, Query, status
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, get_db
@@ -122,6 +122,28 @@ def checkout_hold(
         user_id=current_user.id,
         idempotency_key=idempotency_key.strip(),
     )
+
+
+@router.get(
+    "/orders",
+)
+def list_my_orders(
+    limit: int = Query(default=50, ge=1, le=100),
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """List authenticated user's orders newest first."""
+    orders = (
+        db.execute(
+            select(Order)
+            .where(Order.user_id == current_user.id)
+            .order_by(Order.created_at.desc())
+            .limit(limit)
+        )
+        .scalars()
+        .all()
+    )
+    return {"items": [OrderResponse.model_validate(o) for o in orders]}
 
 
 @router.get(

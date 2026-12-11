@@ -83,6 +83,8 @@ def create_app() -> FastAPI:
 
     app.include_router(events.router)
     app.include_router(events.router, prefix="/api")
+    app.include_router(events.organizer_router)
+    app.include_router(events.organizer_router, prefix="/api")
 
     app.include_router(holds.router)
     app.include_router(holds.router, prefix="/api")
