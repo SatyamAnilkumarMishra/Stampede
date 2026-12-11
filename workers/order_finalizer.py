@@ -18,8 +18,10 @@ from app.config import get_settings
 from app.db.models import Order, OrderStatus, ProcessedEvent
 from app.db.session import get_db_session
 from app.kafka.consumer import ConfluentKafkaConsumer, MessageConsumer
+from app.kafka.producer import MessageProducer, get_producer
 from app.redis.client import get_redis
 from app.redis.scripts.loader import run_script
+from app.schemas.kafka_events import KafkaEventEnvelope
 
 logger = logging.getLogger(__name__)
 
@@ -32,11 +34,13 @@ class OrderFinalizer:
         db_session_factory: Any = None,
         redis_client: Any = None,
         consumer: MessageConsumer | None = None,
+        producer: MessageProducer | None = None,
     ) -> None:
         self.settings = get_settings()
         self.session_factory = db_session_factory or get_db_session
         self.redis = redis_client or get_redis()
         self.consumer = consumer
+        self.producer = producer or get_producer()
 
     def process_message(self, message: dict[str, Any]) -> bool:
         """
@@ -141,7 +145,58 @@ class OrderFinalizer:
                 )
             )
             session.commit()
+
+            # 4. Emit downstream events (order.confirmed / order.failed + inventory.released)
+            if self.producer is not None:
+                if is_success:
+                    self._emit(
+                        "order.confirmed",
+                        order_id_str,
+                        {
+                            "order_id": order_id_str,
+                            "user_id": user_id_str,
+                            "event_id": str(order.event_id),
+                            "tier_id": tier_id_str,
+                            "quantity": order.quantity,
+                            "total_cents": order.total_cents,
+                        },
+                    )
+                else:
+                    self._emit(
+                        "order.failed",
+                        order_id_str,
+                        {
+                            "order_id": order_id_str,
+                            "user_id": user_id_str,
+                            "event_id": str(order.event_id),
+                            "tier_id": tier_id_str,
+                            "quantity": order.quantity,
+                            "failure_reason": order.failure_reason,
+                        },
+                    )
+                    self._emit(
+                        "inventory.released",
+                        tier_id_str or order_id_str,
+                        {
+                            "event_id": str(order.event_id),
+                            "tier_id": tier_id_str,
+                            "quantity": order.quantity,
+                        },
+                    )
             return True
+
+    def _emit(self, topic: str, key: str, payload: dict[str, Any]) -> None:
+        try:
+            envelope = KafkaEventEnvelope(event_type=topic, correlation_id=key, payload=payload)
+            self.producer.produce(
+                topic=topic,
+                key=key,
+                value=envelope.model_dump(),
+                headers={"event_type": topic},
+            )
+            self.producer.flush(timeout=2.0)
+        except Exception as exc:
+            logger.warning(f"[OrderFinalizer] Failed to emit {topic}: {exc}")
 
     def run(self, max_iterations: int | None = None) -> None:
         if self.consumer is None:

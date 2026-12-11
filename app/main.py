@@ -8,7 +8,17 @@ from fastapi.responses import JSONResponse
 
 from app.config import get_settings
 from app.core.errors import StampedeException
-from app.routers import auth, events, health, holds, orders, pricing, waiting_room
+from app.routers import (
+    admin,
+    auth,
+    events,
+    health,
+    holds,
+    orders,
+    pricing,
+    waiting_room,
+    waitlist,
+)
 
 settings = get_settings()
 
@@ -85,6 +95,12 @@ def create_app() -> FastAPI:
 
     app.include_router(orders.router)
     app.include_router(orders.router, prefix="/api")
+
+    app.include_router(waitlist.router)
+    app.include_router(waitlist.router, prefix="/api")
+
+    app.include_router(admin.router)
+    app.include_router(admin.router, prefix="/api")
 
     return app
 
