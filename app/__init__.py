@@ -1,1 +1,0 @@
-"""Stampede Application Package."""

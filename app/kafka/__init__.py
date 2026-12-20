@@ -1,1 +1,0 @@
-"""Kafka messaging package."""
